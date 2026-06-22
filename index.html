@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>抄单助手</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+<div class="container">
+  <header class="header">
+    <h1>📋 抄单助手</h1>
+    <p class="subtitle">订单录入 · 文本解析 · Excel 导入导出</p>
+  </header>
+
+  <div class="stats">
+    <div class="stat-card">
+      <div class="stat-label">订单总数</div>
+      <div class="stat-value" id="stat-count">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">待处理</div>
+      <div class="stat-value pending" id="stat-pending">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">已完成</div>
+      <div class="stat-value done" id="stat-done">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">总金额 (¥)</div>
+      <div class="stat-value amount" id="stat-amount">0.00</div>
+    </div>
+  </div>
+
+  <section class="card">
+    <div class="card-header">
+      <h2>添加订单</h2>
+      <button class="btn btn-sm btn-secondary" id="toggle-parse">📝 粘贴文本解析</button>
+    </div>
+
+    <form id="order-form" class="order-form">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>订单号</label>
+          <input type="text" id="f-order-no" placeholder="自动生成或手动输入">
+        </div>
+        <div class="form-group">
+          <label>客户姓名 *</label>
+          <input type="text" id="f-customer" placeholder="如：张三" required>
+        </div>
+        <div class="form-group">
+          <label>联系电话</label>
+          <input type="text" id="f-phone" placeholder="如：13800138000">
+        </div>
+        <div class="form-group">
+          <label>商品名称 *</label>
+          <input type="text" id="f-product" placeholder="如：苹果 iPhone 15" required>
+        </div>
+        <div class="form-group">
+          <label>数量</label>
+          <input type="number" id="f-qty" placeholder="1" value="1" min="0" step="1">
+        </div>
+        <div class="form-group">
+          <label>单价 (¥)</label>
+          <input type="number" id="f-price" placeholder="0.00" min="0" step="0.01">
+        </div>
+        <div class="form-group">
+          <label>收货地址</label>
+          <input type="text" id="f-address" placeholder="如：北京市朝阳区...">
+        </div>
+        <div class="form-group">
+          <label>下单日期</label>
+          <input type="date" id="f-date">
+        </div>
+        <div class="form-group">
+          <label>状态</label>
+          <select id="f-status">
+            <option value="待处理">待处理</option>
+            <option value="已发货">已发货</option>
+            <option value="已完成">已完成</option>
+            <option value="已取消">已取消</option>
+          </select>
+        </div>
+        <div class="form-group form-group-wide">
+          <label>备注</label>
+          <input type="text" id="f-remark" placeholder="其他说明信息">
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary" id="submit-btn">➕ 添加订单</button>
+        <button type="button" class="btn btn-secondary" id="clear-form">清空</button>
+      </div>
+    </form>
+
+    <div id="parse-panel" class="parse-panel hidden">
+      <div class="parse-hint">📝 粘贴文本（每行一个字段，如：订单号:XX / 客户:XX / 电话:XX / 商品:XX / 数量:X / 单价:X / 地址:XX / 日期:XX / 备注:XX）</div>
+      <textarea id="parse-text" placeholder="粘贴文本，例如：&#10;客户:张三&#10;电话:13800138000&#10;商品:苹果 iPhone 15&#10;数量:2&#10;单价:5999&#10;地址:北京市朝阳区&#10;日期:2026-06-22&#10;备注:加急"></textarea>
+      <div class="form-actions">
+        <button type="button" class="btn btn-primary" id="parse-btn">🔍 解析并添加</button>
+        <button type="button" class="btn btn-secondary" id="parse-clear">清空文本</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-header">
+      <h2>订单列表</h2>
+      <div class="action-group">
+        <input type="text" id="search-input" placeholder="🔍 搜索订单号 / 客户 / 商品 / 电话 / 地址">
+        <select id="filter-status">
+          <option value="">全部状态</option>
+          <option value="待处理">待处理</option>
+          <option value="已发货">已发货</option>
+          <option value="已完成">已完成</option>
+          <option value="已取消">已取消</option>
+        </select>
+        <input type="date" id="filter-date">
+        <button class="btn btn-secondary" id="import-btn">📥 导入 Excel</button>
+        <input type="file" id="import-file" accept=".xlsx,.xls,.csv" class="hidden">
+        <button class="btn btn-primary" id="export-btn">📤 导出 Excel</button>
+        <button class="btn btn-danger" id="clear-all-btn">🗑️ 清空全部</button>
+      </div>
+    </div>
+
+    <div class="table-wrapper">
+      <table id="order-table">
+        <thead>
+          <tr>
+            <th>订单号</th>
+            <th>客户</th>
+            <th>电话</th>
+            <th>商品</th>
+            <th>数量</th>
+            <th>单价</th>
+            <th>金额</th>
+            <th>地址</th>
+            <th>日期</th>
+            <th>状态</th>
+            <th>备注</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="order-tbody">
+        </tbody>
+      </table>
+    </div>
+    <div id="empty-hint" class="empty-hint">暂无订单，请添加或导入订单</div>
+  </section>
+
+  <footer class="footer">
+    <p>💾 数据自动保存到本地浏览器 · 换设备请先导出备份</p>
+  </footer>
+</div>
+
+<div id="edit-modal" class="modal hidden">
+  <div class="modal-content">
+    <div class="modal-header">
+      <h2>编辑订单</h2>
+      <button class="modal-close" id="modal-close">✕</button>
+    </div>
+    <form id="edit-form" class="order-form">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>订单号</label>
+          <input type="text" id="e-order-no">
+        </div>
+        <div class="form-group">
+          <label>客户姓名</label>
+          <input type="text" id="e-customer">
+        </div>
+        <div class="form-group">
+          <label>联系电话</label>
+          <input type="text" id="e-phone">
+        </div>
+        <div class="form-group">
+          <label>商品名称</label>
+          <input type="text" id="e-product">
+        </div>
+        <div class="form-group">
+          <label>数量</label>
+          <input type="number" id="e-qty" min="0" step="1">
+        </div>
+        <div class="form-group">
+          <label>单价 (¥)</label>
+          <input type="number" id="e-price" min="0" step="0.01">
+        </div>
+        <div class="form-group">
+          <label>收货地址</label>
+          <input type="text" id="e-address">
+        </div>
+        <div class="form-group">
+          <label>下单日期</label>
+          <input type="date" id="e-date">
+        </div>
+        <div class="form-group">
+          <label>状态</label>
+          <select id="e-status">
+            <option value="待处理">待处理</option>
+            <option value="已发货">已发货</option>
+            <option value="已完成">已完成</option>
+            <option value="已取消">已取消</option>
+          </select>
+        </div>
+        <div class="form-group form-group-wide">
+          <label>备注</label>
+          <input type="text" id="e-remark">
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">💾 保存</button>
+        <button type="button" class="btn btn-secondary" id="modal-cancel">取消</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
